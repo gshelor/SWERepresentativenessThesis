@@ -8,10 +8,12 @@ p_load(here, tidyverse, randomForest, sf, terra, sfext, rsample, caret, parallel
 ### CONUS AOI
 # CONUS_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
 ### SNOTEL Annual values
+# fmt: skip
 SnotelCONUS_sf <- read_sf(here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUSAnnualZeroPts_PeakSWE_Covars.gpkg")) |>
   drop_na(OctApr_prcpSumCDMSum, OctApr_tmeanCDMSum, elevation, slope, aspect, landcover_triclass)
 
 ### converting to df for model fitting process
+# fmt: skip
 SnotelCONUS_df <- sf_to_df(SnotelCONUS_sf) |>
   drop_na(OctApr_prcpSumCDMSum, OctApr_tmeanCDMSum, elevation, slope, aspect, landcover_triclass)
 ### making sure landcover is type integer
@@ -25,7 +27,9 @@ SnotelCONUS_train <- training(SnotelCONUS_split)
 SnotelCONUS_test <- testing(SnotelCONUS_split)
 ### keeping as dataframes for caret
 ### OctApr aggregates only but with aspect, and srad, tmin, tmax removed
+# fmt: skip
 train_OctAprAspect_Nosradtmintmax_x <- SnotelCONUS_train[, c("OctApr_prcpSumCDMSum", "OctApr_tmeanCDMSum", "elevation", "slope", "aspect", "landcover_triclass")]
+# fmt: skip
 test_OctAprAspect_Nosradtmintmax_x <- SnotelCONUS_test[, c("OctApr_prcpSumCDMSum", "OctApr_tmeanCDMSum", "elevation", "slope", "aspect", "landcover_triclass")]
 train_y <- SnotelCONUS_train$peak_swe
 test_y <- SnotelCONUS_test$peak_swe
@@ -48,8 +52,8 @@ cv_func <- function(fold){
     # repeats = 3, # Repeat cross-validation 3 times (more robust)
     verboseIter = TRUE, # Print progress during training
     returnData = FALSE, # Don't save the training data (saves memory)
-    savePredictions = "none", # Save predictions from the best model
-    returnResamp = "final", # Save resampling results from the best model
+    savePredictions = "none", # don't save predictions from the best model
+    returnResamp = "final", # save resampling results from the best model
     allowParallel = TRUE, # Enable parallel processing (if available)
     predictionBounds = c(0, NA)
   )

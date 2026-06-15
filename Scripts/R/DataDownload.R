@@ -23,6 +23,7 @@ SnotelInfo$start <- ymd(SnotelInfo$start)
 SnotelInfo$end <- ymd(SnotelInfo$end)
 
 ### filtering to only include sites that cover from October 1, 1992 to September 30, 2020
+## once I switched to using annual SWE max values to fit my RF model instead of climatoloigical averages, 
 SnotelInfo_Clean <- SnotelInfo |>
   # filter(site_id != 201 & site_id != 1315 & site_id != 623 & site_id != 870 & site_id != 1326 & site_id != 453) |>
   # filter(start <= "1992-10-01" & end >= "2020-09-30") |>
@@ -35,9 +36,9 @@ SnotelInfo_AK <- SnotelInfo_Clean |>
   filter(site_id != 201)
 
 SnotelInfo_CONUS <- SnotelInfo_Clean |>
-  filter(state != "AK") |>
+  filter(state != "AK") #|>
   ### spratt creek had issues downloading
-  filter(site_id != 778)
+  # filter(site_id != 778)
 
 ### downloading snotel data for conus fails at site 657 for some reason, but it works when I download it separately????
 # SnotelData_657 <- snotel_download(657, internal = TRUE)
@@ -49,7 +50,7 @@ SnotelData_AK <- snotel_download(site_id = SnotelInfo_AK$site_id, internal = TRU
 SnotelData_CONUS <- snotel_download(site_id = SnotelInfo_CONUS$site_id, internal = TRUE)
 
 ### binding site 657 and rest of CONUS Snotel data back together
-SnotelData_CONUS <- rbind(SnotelData_CONUS, SnotelData_778)
+# SnotelData_CONUS <- rbind(SnotelData_CONUS, SnotelData_778)
 
 ### removing NAs, arranging by both site_id and date
 SnotelData_AK <- SnotelData_AK |>

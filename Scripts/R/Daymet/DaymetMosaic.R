@@ -2,11 +2,11 @@
 ### Daymet mosaicing start time
 DaymetStartTime <- Sys.time()
 library(pacman)
-p_load(here, tidyverse, sf, terra, ncdf4, parallel, daymetr, tidyterra)
+p_load(here, tidyverse, sf, terra, ncdf4, parallel, daymetr, tidyterra, mcprogress)
 
 
 ### Tmean Start time
-# TmeanStartTime <- Sys.time()
+TmeanStartTime <- Sys.time()
 ##### Calculating tmean #####
 ##### Alaska tmean calculation #####
 # print("calculating tmean for Alaska")
@@ -79,14 +79,14 @@ MonthlyAggStartTime <- Sys.time()
 #     ### writing netCDF files of monthly aggregates
 #     writeRaster(tmin_mean_temp, here("Data", "Daymet", "Alaska", "Aggregates", paste0("tmin_", currentyear, "_MonthlyMean_", tileid_char, ".tif")), overwrite = TRUE)
 #     # writeRaster(tmin_median_temp, here("Data", "Daymet", "Alaska", "Aggregates", paste0("tmin_", currentyear, "_MonthlyMedian_", tileid_char, ".tif")), overwrite = TRUE)
-# 
+
 #     ### tmax mean and medians
 #     tmax_mean_temp <- daymet_grid_agg(tmaxfiles_temp[i], int = "monthly", fun = "mean", internal = TRUE)
 #     # tmax_median_temp <- daymet_grid_agg(tmaxfiles_temp[i], int = "monthly", fun = "median", internal = TRUE)
 #     ### writing netCDF files of monthly aggregates
 #     writeRaster(tmax_mean_temp, here("Data", "Daymet", "Alaska", "Aggregates", paste0("tmax_", currentyear, "_MonthlyMean_", tileid_char, ".tif")), overwrite = TRUE)
 #     # writeRaster(tmax_median_temp, here("Data", "Daymet", "Alaska", "Aggregates", paste0("tmax_", currentyear, "_MonthlyMedian_", tileid_char, ".tif")), overwrite = TRUE)
-# 
+
 #     ### prcp mean and medians
 #     prcp_mean_temp <- daymet_grid_agg(prcpfiles_temp[i], int = "monthly", fun = "mean", internal = TRUE)
 #     # prcp_median_temp <- daymet_grid_agg(prcpfiles_temp[i], int = "monthly", fun = "median", internal = TRUE)
@@ -95,7 +95,7 @@ MonthlyAggStartTime <- Sys.time()
 #     writeRaster(prcp_mean_temp, here("Data", "Daymet", "Alaska", "Aggregates", paste0("prcp_", currentyear, "_MonthlyMean_", tileid_char, ".tif")), overwrite = TRUE)
 #     # writeRaster(prcp_median_temp, here("Data", "Daymet", "Alaska", "Aggregates", paste0("prcp_", currentyear, "_MonthlyMedian_", tileid_char, ".tif")))
 #     writeRaster(prcp_sum_temp, here("Data", "Daymet", "Alaska", "Aggregates", paste0("prcp_", currentyear, "_MonthlySum_", tileid_char, ".tif")), overwrite = TRUE)
-# 
+
 #     ### srad mean and medians
 #     srad_mean_temp <- daymet_grid_agg(sradfiles_temp[i], int = "monthly", fun = "mean", internal = TRUE)
 #     # srad_median_temp <- daymet_grid_agg(sradfiles_temp[i], int = "monthly", fun = "median", internal = TRUE)
@@ -330,98 +330,102 @@ MonthlyAggEndTime <- Sys.time()
 
 ##### Daymet Mosaicing #####
 MosaicStartTime <- Sys.time()
-# print("mosaicing monthly aggregates for Alaska")
-# ##### Mosaicing monthly aggregated daymet tiles by variable for Alaska #####
-# for (daymetyear in 1992:2020){
-#   currentyear <- as.character(daymetyear)
-#   print(currentyear)
-#   for (variable in c("prcp", "tmin", "tmean", "tmax", "srad")){
-#     ### identifying tiles that are the correct variable and in the same year
-#     if (variable == "prcp"){
-#       prcpsumfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlySum", "*"), all.files= T, full.names= T)
-#       meanfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMean", "*"), all.files= T, full.names= T)
-#       # medianfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMedian", "*"), all.files= T, full.names= T)
-#       ### reading in tiles as spatrasters, making into spatraster collection, writing mosaiced netCDF file to new folder for easier access
-#       prcpsum_rasttemp <- lapply(prcpsumfiles_temp, rast)
-#       mean_rasttemp <- lapply(meanfiles_temp, rast)
-#       # median_rasttemp <- lapply(medianfiles_temp, rast)
-# 
-#       prcpsum_sprctemp <- sprc(prcpsum_rasttemp)
-#       mean_sprctemp <- sprc(mean_rasttemp)
-#       # median_sprctemp <- sprc(median_rasttemp)
-# 
-#       prcpsum_mosaictemp <- mosaic(prcpsum_sprctemp, overwrite = TRUE)
-#       mean_mosaictemp <- mosaic(mean_sprctemp, overwrite = TRUE)
-#       # median_mosaictemp <- mosaic(median_sprctemp, overwrite = TRUE)
-# 
-#       writeRaster(prcpsum_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlySum_Mosaic.tif")), overwrite = TRUE)
-#       writeRaster(mean_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlyMean_Mosaic.tif")), overwrite = TRUE)
-#       # writeRaster(median_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlyMedian_Mosaic.tif")))
-#     } else {
-#       meanfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMean", "*"), all.files= T, full.names= T)
-#       # medianfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMedian", "*"), all.files= T, full.names= T)
-#       ### reading in tiles as spatrasters, making into spatraster collection, writing mosaiced netCDF file to new folder for easier access
-#       mean_rasttemp <- lapply(meanfiles_temp, rast)
-#       # median_rasttemp <- lapply(medianfiles_temp, rast)
-# 
-#       mean_sprctemp <- sprc(mean_rasttemp)
-#       # median_sprctemp <- sprc(median_rasttemp)
-# 
-#       mean_mosaictemp <- mosaic(mean_sprctemp, overwrite = TRUE)
-#       # median_mosaictemp <- mosaic(median_sprctemp, overwrite = TRUE)
-# 
-#       writeRaster(mean_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlyMean_Mosaic.tif")), overwrite = TRUE)
-#       # writeRaster(median_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlyMedian_Mosaic.tif")), overwrite = TRUE)
-#     }
-#   }
-# }
+print("mosaicing monthly aggregates for Alaska")
+##### Mosaicing monthly aggregated daymet tiles by variable for Alaska #####
+### daymet years to apply the below function to
+daymetyears <- 1992:2020
+make_ak_daymet_mosaic <- function(daymetyear){
+  currentyear <- as.character(daymetyear)
+  print(currentyear)
+  for (variable in c("prcp", "tmin", "tmean", "tmax", "srad")){
+    ### identifying tiles that are the correct variable and in the same year
+    if (variable == "prcp"){
+      prcpsumfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlySum", "*"), all.files= T, full.names= T)
+      meanfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMean", "*"), all.files= T, full.names= T)
+      # medianfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMedian", "*"), all.files= T, full.names= T)
+      ### reading in tiles as spatrasters, making into spatraster collection, writing mosaiced netCDF file to new folder for easier access
+      prcpsum_rasttemp <- lapply(prcpsumfiles_temp, rast)
+      mean_rasttemp <- lapply(meanfiles_temp, rast)
+      # median_rasttemp <- lapply(medianfiles_temp, rast)
+
+      prcpsum_sprctemp <- sprc(prcpsum_rasttemp)
+      mean_sprctemp <- sprc(mean_rasttemp)
+      # median_sprctemp <- sprc(median_rasttemp)
+
+      prcpsum_mosaictemp <- mosaic(prcpsum_sprctemp, overwrite = TRUE)
+      mean_mosaictemp <- mosaic(mean_sprctemp, overwrite = TRUE)
+      # median_mosaictemp <- mosaic(median_sprctemp, overwrite = TRUE)
+
+      writeRaster(prcpsum_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlySum_Mosaic.tif")), overwrite = TRUE)
+      writeRaster(mean_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlyMean_Mosaic.tif")), overwrite = TRUE)
+      # writeRaster(median_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlyMedian_Mosaic.tif")))
+    } else {
+      meanfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMean", "*"), all.files= T, full.names= T)
+      # medianfiles_temp <- list.files(path = here("Data", "Daymet", "Alaska", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMedian", "*"), all.files= T, full.names= T)
+      ### reading in tiles as spatrasters, making into spatraster collection, writing mosaiced tif file to new folder for easier access
+      mean_rasttemp <- lapply(meanfiles_temp, rast)
+      # median_rasttemp <- lapply(medianfiles_temp, rast)
+
+      mean_sprctemp <- sprc(mean_rasttemp)
+      # median_sprctemp <- sprc(median_rasttemp)
+
+      mean_mosaictemp <- mosaic(mean_sprctemp, overwrite = TRUE)
+      # median_mosaictemp <- mosaic(median_sprctemp, overwrite = TRUE)
+
+      writeRaster(mean_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlyMean_Mosaic.tif")), overwrite = TRUE)
+      # writeRaster(median_mosaictemp, here("Data", "Daymet", "Alaska", "Mosaics", "StackedTIFFs", paste0(variable, "_", currentyear, "MonthlyMedian_Mosaic.tif")), overwrite = TRUE)
+    }
+  }
+}
+
+
 
 
 ##### Mosaicing monthly aggregated daymet tiles by variable for CONUS #####
-# print("mosaicing monthly aggregates for CONUS")
-# for (daymetyear in 1992:2020){
-# currentyear <- as.character(daymetyear)
-# print(currentyear)
-# for (variable in c("tmean")){
-#     ### identifying tiles that are the correct variable and in the same year
-#     if (variable == "prcp"){
-#       prcpsumfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlySum", "*"), all.files= T, full.names= T)
-#       meanfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMean", "*"), all.files= T, full.names= T)
-#       medianfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMedian", "*"), all.files= T, full.names= T)
-#       ### reading in tiles as spatrasters, making into spatraster collection, writing mosaiced netCDF file to new folder for easier access
-#       prcpsum_rasttemp <- lapply(prcpsumfiles_temp, rast)
-#       mean_rasttemp <- lapply(meanfiles_temp, rast)
-#       median_rasttemp <- lapply(medianfiles_temp, rast)
-# 
-#       prcpsum_sprctemp <- sprc(prcpsum_rasttemp)
-#       mean_sprctemp <- sprc(mean_rasttemp)
-#       median_sprctemp <- sprc(median_rasttemp)
-# 
-#       prcpsum_mosaictemp <- mosaic(prcpsum_sprctemp, overwrite = TRUE)
-#       mean_mosaictemp <- mosaic(mean_sprctemp, overwrite = TRUE)
-#       median_mosaictemp <- mosaic(median_sprctemp, overwrite = TRUE)
-# 
-#       writeRaster(prcpsum_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlySum_Mosaic.tif")), overwrite = TRUE)
-#       writeRaster(mean_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlyMean_Mosaic.tif")), overwrite = TRUE)
-#       writeRaster(median_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlyMedian_Mosaic.tif")), overwrite = TRUE)
-#     } else {
-#       meanfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMean", "*"), all.files= T, full.names= T)
-#       # medianfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMedian", "*"), all.files= T, full.names= T)
-#       ### reading in tiles as spatrasters, making into spatraster collection, writing mosaiced netCDF file to new folder for easier access
-#       mean_rasttemp <- lapply(meanfiles_temp, rast)
-#       # median_rasttemp <- lapply(medianfiles_temp, rast)
-# 
-#       mean_sprctemp <- sprc(mean_rasttemp)
-#       # median_sprctemp <- sprc(median_rasttemp)
-# 
-#       mean_mosaictemp <- mosaic(mean_sprctemp, overwrite = TRUE)
-#       # median_mosaictemp <- mosaic(median_sprctemp, overwrite = TRUE)
-# 
-#       writeRaster(mean_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlyMean_Mosaic.tif")), overwrite = TRUE)
-#       # writeRaster(median_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlyMedian_Mosaic.tif")), overwrite = TRUE)
-#     }
-#   }
-# }
+print("mosaicing monthly aggregates for CONUS")
+make_conus_daymet_mosaic <- function(daymetyear){
+  currentyear <- as.character(daymetyear)
+  print(currentyear)
+  for (variable in c("prcp", "tmin", "tmean", "tmax", "srad")){
+    ### identifying tiles that are the correct variable and in the same year
+    if (variable == "prcp"){
+      prcpsumfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlySum", "*"), all.files= T, full.names= T)
+      meanfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMean", "*"), all.files= T, full.names= T)
+      # medianfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMedian", "*"), all.files= T, full.names= T)
+      ### reading in tiles as spatrasters, making into spatraster collection, writing mosaiced netCDF file to new folder for easier access
+      prcpsum_rasttemp <- lapply(prcpsumfiles_temp, rast)
+      mean_rasttemp <- lapply(meanfiles_temp, rast)
+      # median_rasttemp <- lapply(medianfiles_temp, rast)
+
+      prcpsum_sprctemp <- sprc(prcpsum_rasttemp)
+      mean_sprctemp <- sprc(mean_rasttemp)
+      # median_sprctemp <- sprc(median_rasttemp)
+
+      prcpsum_mosaictemp <- mosaic(prcpsum_sprctemp, overwrite = TRUE)
+      mean_mosaictemp <- mosaic(mean_sprctemp, overwrite = TRUE)
+      # median_mosaictemp <- mosaic(median_sprctemp, overwrite = TRUE)
+
+      writeRaster(prcpsum_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlySum_Mosaic.tif")), overwrite = TRUE)
+      writeRaster(mean_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlyMean_Mosaic.tif")), overwrite = TRUE)
+      # writeRaster(median_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlyMedian_Mosaic.tif")), overwrite = TRUE)
+    } else {
+      meanfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMean", "*"), all.files= T, full.names= T)
+      # medianfiles_temp <- list.files(path = here("Data", "Daymet", "CONUS", "Aggregates"), pattern = paste0("^", variable, "_", currentyear, "_MonthlyMedian", "*"), all.files= T, full.names= T)
+      ### reading in tiles as spatrasters, making into spatraster collection, writing mosaiced netCDF file to new folder for easier access
+      mean_rasttemp <- lapply(meanfiles_temp, rast)
+      # median_rasttemp <- lapply(medianfiles_temp, rast)
+
+      mean_sprctemp <- sprc(mean_rasttemp)
+      # median_sprctemp <- sprc(median_rasttemp)
+
+      mean_mosaictemp <- mosaic(mean_sprctemp, overwrite = TRUE)
+      # median_mosaictemp <- mosaic(median_sprctemp, overwrite = TRUE)
+
+      writeRaster(mean_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlyMean_Mosaic.tif")), overwrite = TRUE)
+      # writeRaster(median_mosaictemp, here("Data", "Daymet", "CONUS", "Mosaics", paste0(variable, "_", currentyear, "MonthlyMedian_Mosaic.tif")), overwrite = TRUE)
+    }
+  }
+}
 
 ### Mosaicing End Time
 MosaicEndTime <- Sys.time()
@@ -589,7 +593,7 @@ AK_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
 # SnotelPoints <- read_sf(here("Data", "SNOTEL", "CONUS", "GIS", "SnotelData_CONUS_PeakSWE.gpkg")) |>
 #   group_by(site_id) |>
 #   summarise(swe = max(peak_swe))
-SnotelPoints_AK <- read_sf(here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Climatology", "SnotelData_AK_PeakSWEClimatology.gpkg"))
+# SnotelPoints_AK <- read_sf(here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Climatology", "SnotelData_AK_PeakSWEClimatology.gpkg"))
 
 # CONUS_DEM <- rast(here("Data", "DEM", "CONUS", "CONUSDEMMosaic.tif"))
 # AK_DEM <- rast(here("Data", "DEM", "Alaska", "AKDEMMosaic.tif"))

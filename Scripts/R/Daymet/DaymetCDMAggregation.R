@@ -4,7 +4,7 @@
 starttime <- Sys.time()
 ##### loading in packages #####
 library(pacman)
-p_load(here, tidyverse, parallel, sf, terra)
+p_load(here, tidyverse, parallel, sf, terra, mcprogress)
 # options(mc.cores = parallel::detectCores())
 
 CONUSstarttime <- Sys.time()
@@ -221,7 +221,9 @@ temp_srad_dec_feb_mean_rast <- temp_srad_dec_feb_sum_rast / 3
 writeRaster(temp_srad_dec_feb_mean_rast, here("Data", "Daymet", "CONUS", "Climatology", "Resampled", "CDM", "CDM_Aggregates", "srad_DecFebMean_ClimatologyCDM.tif"), overwrite = TRUE)
 
 ##### annual CDM aggregates #####
+### 1993:2020
 for (year_num in 1993:2020){
+# create_conus_cdm_aggs <- function(year_num){
   print("Creating annual CDM aggregates for CONUS")
   print(year_num)
   ### reading in prcpMean rasters for given year
@@ -342,15 +344,15 @@ for (year_num in 1993:2020){
   ## tmean sum
   temp_tmean_oct_may_sum_rast <- temp_oct_tmean_rast + temp_nov_tmean_rast + temp_dec_tmean_rast + temp_jan_tmean_rast + temp_feb_tmean_rast + temp_mar_tmean_rast + temp_apr_tmean_rast + temp_may_tmean_rast
   writeRaster(temp_tmean_oct_may_sum_rast, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", "CDM", "CDM_Aggregates", paste0("tmean_OctMay", year_num, "CDMSum.tif")), overwrite = TRUE)
-  ## tmean mean
+  ### tmean mean
   temp_tmean_oct_may_mean_rast <- temp_tmean_oct_may_sum_rast / 8
   writeRaster(temp_tmean_oct_may_mean_rast, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", "CDM", "CDM_Aggregates", paste0("tmean_OctMay", year_num, "CDMMean.tif")), overwrite = TRUE)
-  ## tmin sum
+  ### tmin sum
   temp_tmin_oct_may_sum_rast <- temp_oct_tmin_rast + temp_nov_tmin_rast + temp_dec_tmin_rast + temp_jan_tmin_rast + temp_feb_tmin_rast + temp_mar_tmin_rast + temp_apr_tmin_rast + temp_may_tmin_rast
-  ## tmin mean
+  ### tmin mean
   temp_tmin_oct_may_mean_rast <- temp_tmin_oct_may_sum_rast / 8
   writeRaster(temp_tmin_oct_may_mean_rast, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", "CDM", "CDM_Aggregates", paste0("tmin_OctMay", year_num, "Mean.tif")), overwrite = TRUE)
-  ## tmax sum
+  ### tmax sum
   temp_tmax_oct_may_sum_rast <- temp_oct_tmax_rast + temp_nov_tmax_rast + temp_dec_tmax_rast + temp_jan_tmax_rast + temp_feb_tmax_rast + temp_mar_tmax_rast + temp_apr_tmax_rast + temp_may_tmax_rast
   ## tmax mean
   temp_tmax_oct_may_mean_rast <- temp_tmax_oct_may_sum_rast / 8
@@ -432,7 +434,13 @@ for (year_num in 1993:2020){
   ## srad mean
   temp_srad_dec_feb_mean_rast <- temp_srad_dec_feb_sum_rast / 3
   writeRaster(temp_srad_dec_feb_mean_rast, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", "CDM", "CDM_Aggregates", paste0("srad_DecFeb", year_num, "Mean.tif")), overwrite = TRUE)
+
+  ### returning 0 so I don't store a bunch of rasters in memory when I don't want to
+  # return(0)
 }
+
+### calling function to create CONUS CDM aggregates for model-fitting
+# pmclapply(1993:2020, create_conus_cdm_aggs, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(1993:2020), floor(detectCores()/2), length(1993:2020)))
 CONUSendtime <- Sys.time()
 
 
@@ -652,6 +660,7 @@ writeRaster(temp_srad_dec_feb_mean_rast, here("Data", "Daymet", "Alaska", "Clima
 
 ##### annual Alaska CDM aggregates #####
 for (year_num in 1993:2020){
+# create_ak_cdm_aggs <- function(year_num){
   print("Creating annual CDM aggregates for Alaska")
   print(year_num)
   ### reading in prcpMean rasters for given year
@@ -862,7 +871,13 @@ for (year_num in 1993:2020){
   ## srad mean
   temp_srad_dec_feb_mean_rast <- temp_srad_dec_feb_sum_rast / 3
   writeRaster(temp_srad_dec_feb_mean_rast, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", "CDM", "CDM_Aggregates", paste0("srad_DecFeb", year_num, "Mean.tif")), overwrite = TRUE)
+
+  ### returning 0 so I don't store a bunch of rasters in memory for no reason
+  # return(0)
 }
+
+### calling function to create AKCDM aggregates for model-fitting
+# pmclapply(1993:2020, create_ak_cdm_aggs, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(1993:2020), floor(detectCores()/2), length(1993:2020)))
 
 Alaskaendtime <- Sys.time()
 CONUStime <- CONUSendtime - CONUSstarttime

@@ -5,61 +5,78 @@ TotalStartTime <- Sys.time()
 
 ##### loading packages, reading in AOIs and landcover #####
 library(pacman)
-p_load(here, tidyverse, sf, terra, parallel, tidyterra)
+p_load(here, tidyverse, sf, terra, parallel, tidyterra, mcprogress)
 # options(mc.cores = parallel::detectCores())
 
 ### reading in AOIs
-CONUS_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
-AK_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
-st_crs(AK_AOI)
+CONUS_AOI <- vect(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
+AK_AOI <- vect(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
+crs(AK_AOI, describe = TRUE)
+crs(CONUS_AOI, describe = TRUE)
 # AK_AOI <- st_transform(AK_AOI, 6393)
 
-### reading in land cover to use for resampling
-AK_2020LC <- rast(here("Data", "Landcover", "Alaska", "ESACCI", "Clipped", "Reclassified", "LC_AK_2020.tif"))
-plot(AK_2020LC)
-plot(st_geometry(AK_AOI), add = T)
-CONUS_2020LC <- rast(here("Data", "Landcover", "CONUS", "ESACCI", "Clipped", "LC_CONUS_2020.tif"))
+### reading in sturm and liston snow cover classes to use for resampling
+# AK_2020LCC <- rast(here("Data", "Landcover", "Alaska", "ESACCI", "Clipped", "Reclassified", "LC_AK_2020.tif"))
+AK_Sturm <- rast(here("Data", "SturmListon2021Classes", "Resampled", "AKSturmClasses.tif"))
+plot(AK_Sturm)
+# plot(st_geometry(AK_AOI), add = T)
+polys(AK_AOI)
+# CONUS_2020LC <- rast(here("Data", "Landcover", "CONUS", "ESACCI", "Clipped", "LC_CONUS_2020.tif"))
+CONUS_Sturm <- rast(here("Data", "SturmListon2021Classes", "Resampled", "CONUSSturmClasses.tif"))
+plot(CONUS_Sturm)
+polys(CONUS_AOI)
 
 
 ##### Alaska DEM Mosaicing #####
 ### making list of all the different tif tiles
-# AKrastlist <- list.files(path = here("Data", "DEM", "Alaska", "FABDEM"), pattern='^N.*\\.tif$', all.files= T, full.names= T)
-# 
-# ### converting all the files to spatraster
-# AK_rasts <- lapply(AKrastlist, rast)
-# 
-# ### making a spatraster collection
-# AKdem_sprc <- sprc(AK_rasts)
-# 
-# ### mosaicing dem_sprc instead of using for loop to merge
-# AKdem_rast <- mosaic(AKdem_sprc, fun = "max")
-# plot(AKdem_rast, main = "mosaiced alaska dem")
-# 
-# ### projecting data into Alaska Albers so it can be cropped to AOI
-# AKdem_rast_project <- project(AKdem_rast, "epsg:6393")
-# 
-# plot(AKdem_rast_project, main = "reprojected alaska dem")
-# ### for some reason the crop doesn't work? So I'm writing out the reprojected raster and cropping it in QGIS
+AKrastlist <- list.files(path = here("Data", "DEM", "Alaska", "FABDEM"), pattern='^N.*\\.tif$', all.files= T, full.names= T)
+
+### converting all the files to spatraster
+AK_rasts <- lapply(AKrastlist, rast)
+
+### making a spatraster collection
+AKdem_sprc <- sprc(AK_rasts)
+
+### mosaicing dem_sprc instead of using for loop to merge
+AKdem_rast <- mosaic(AKdem_sprc, fun = "max")
+plot(AKdem_rast, main = "mosaiced alaska dem")
+polys(AK_AOI)
+
+### projecting data into Alaska Albers so it can be cropped to AOI
+## using the Sturm layer to also resample so the raster grid and spatial resolution line up in the same step
+AKdem_rast_project <- project(AKdem_rast, AK_Sturm, method = "cubicspline", threads = TRUE)
+
+plot(AKdem_rast_project, main = "reprojected alaska dem")
+polys(AK_AOI)
+### for some reason the crop doesn't work? So I'm writing out the reprojected raster and cropping it in QGIS
 # writeRaster(AKdem_rast_project, here("Data", "DEM", "Alaska", "AKReprojectedDEM.tif"), overwrite = TRUE)
 # AKdem_rast_project <- rast(here("Data", "DEM", "Alaska", "AKReprojectedDEM.tif"))
-# AKdem_rast_crop <- terra::crop(AKdem_rast_project, AK_AOI, mask = TRUE)
-# 
-# plot(AKdem_rast_crop, main = "reprojected and cropped alaska dem")
+AKdem_rast_crop <- terra::crop(AKdem_rast_project, AK_AOI, mask = TRUE)
+
+plot(AKdem_rast_crop, main = "reprojected and cropped alaska dem")
 
 ### this raster cropped in QGIS
-AKdem_rast_crop <- rast(here("Data", "DEM", "Alaska", "AKClippedDEM.tif"))
-AKdem_rast_resample <- terra::resample(AKdem_rast_crop, AK_2020LC, method = "cubicspline", threads = TRUE)
+# AKdem_rast_crop <- rast(here("Data", "DEM", "Alaska", "AKClippedDEM.tif"))
+# AKdem_rast_resample <- terra::resample(AKdem_rast_crop, AK_Sturm, method = "cubicspline", threads = TRUE)
 
-plot(AKdem_rast_resample, main = "final resampled alaska dem")
+# plot(AKdem_rast_resample, main = "final resampled alaska dem")
 
 ### creating slope raster
-AKSlope_rast <- terrain(AKdem_rast_resample, v = "slope", neighbors = 8, unit = "degrees")
+### creating it from the uncropped version to minimize any potential NA issues in the final version
+AKSlope_rast <- terrain(AKdem_rast_project, v = "slope", neighbors = 8, unit = "degrees")
+plot(AKSlope_rast)
+### cropping raster to AOI for modeling purposes
+AKSlope_rast <- crop(AKSlope_rast, AK_AOI, mask = TRUE)
+plot(AKSlope_rast, main = "cropped slope")
 
 ### creating aspect raster
-AKAspect_rast <- terrain(AKdem_rast_resample, v = "aspect", neighbors = 8, unit = "degrees")
+AKAspect_rast <- terrain(AKdem_rast_project, v = "aspect", neighbors = 8, unit = "degrees")
+plot(AKAspect_rast)
+AKAspect_rast <- crop(AKAspect_rast, AK_AOI, mask = TRUE)
+plot(AKAspect_rast, main = "cropped aspect")
 
 ### writing dem, slope, and aspect rasters to a tif file
-writeRaster(AKdem_rast_resample, here("Data", "DEM", "Alaska", "AKDEMMosaic.tif"), overwrite = TRUE)
+writeRaster(AKdem_rast_crop, here("Data", "DEM", "Alaska", "AKDEMMosaic.tif"), overwrite = TRUE)
 writeRaster(AKSlope_rast, here("Data", "DEM", "Alaska", "AKSlope.tif"), overwrite = TRUE)
 writeRaster(AKAspect_rast, here("Data", "DEM", "Alaska", "AKAspect.tif"), overwrite = TRUE)
 
@@ -89,23 +106,35 @@ CONUS_rasts <- lapply(c(CONUSrastlist, CONUSrastlist2, CONUSrastlist3, CONUSrast
 CONUSdem_sprc <- sprc(CONUS_rasts)
 ### mosaicing spatraster collection
 CONUSdem_rast <- mosaic(CONUSdem_sprc, fun = "max")
+plot(CONUSdem_rast)
 
-### projecting data into USGS contiguous albers equal area conis (USGS version, it's what the ecoregions used to create the AOI were in) so it can be cropped to AOI
-CONUSdem_rast <- project(CONUSdem_rast, crs(CONUS_AOI))
+### projecting data into same CRS as the Sturm classes so it matches the cell alignment and spatial resolution and can be cropped to AOI
+CONUSdem_rast <- project(CONUSdem_rast, CONUS_Sturm, method = "cubicspline", threads = TRUE)
+plot(CONUSdem_rast, main = "reproject/resampled WUS DEM")
 
-CONUSdem_rast <- terra::crop(CONUSdem_rast, CONUS_AOI, mask = TRUE)
-writeRaster(CONUSdem_rast, here("Data", "DEM", "CONUS", "CONUSDEM_Cropped.tif"), overwrite = TRUE)
-
-CONUSdem_rast_resample <- terra::resample(CONUSdem_rast, CONUS_2020LC, method = "cubicspline", threads = TRUE)
-
+### creating DEM-derived layers before cropping to avoid/minimize any potental NA issues on the edges
 ### creating slope raster
-CONUSSlope_rast <- terrain(CONUSdem_rast_resample, v = "slope", neighbors = 8, unit = "degrees")
+CONUSSlope_rast <- terrain(CONUSdem_rast, v = "slope", neighbors = 8, unit = "degrees")
+plot(CONUSSlope_rast)
+### cropping raster to AOI for modeling purposes
+CONUSSlope_rast <- crop(CONUSSlope_rast, CONUS_AOI, mask = TRUE)
+plot(CONUSSlope_rast, main = "cropped slope")
+
 
 ### creating aspect raster
-CONUSAspect_rast <- terrain(CONUSdem_rast_resample, v = "aspect", neighbors = 8, unit = "degrees")
+CONUSAspect_rast <- terrain(CONUSdem_rast, v = "aspect", neighbors = 8, unit = "degrees")
+plot(CONUSAspect_rast)
+### cropping raster to AOI for modeling purposes
+CONUSAspect_rast <- crop(CONUSAspect_rast, CONUS_AOI, mask = TRUE)
+plot(CONUSAspect_rast, main = "cropped aspect")
+
+CONUSdem_rast <- terra::crop(CONUSdem_rast, CONUS_AOI, mask = TRUE)
+plot(CONUSdem_rast, main = "cropped dem")
+
+# CONUSdem_rast_resample <- terra::resample(CONUSdem_rast, CONUS_Sturm, method = "cubicspline", threads = TRUE)
 
 ### writing dem, slope, and aspect rasters to a tif file
-writeRaster(CONUSdem_rast_resample, here("Data", "DEM", "CONUS", "CONUSDEMMosaic.tif"), overwrite = TRUE)
+writeRaster(CONUSdem_rast, here("Data", "DEM", "CONUS", "CONUSDEMMosaic.tif"), overwrite = TRUE)
 writeRaster(CONUSSlope_rast, here("Data", "DEM", "CONUS", "CONUSSlope.tif"), overwrite = TRUE)
 writeRaster(CONUSAspect_rast, here("Data", "DEM", "CONUS", "CONUSAspect.tif"), overwrite = TRUE)
 
@@ -113,8 +142,8 @@ writeRaster(CONUSAspect_rast, here("Data", "DEM", "CONUS", "CONUSAspect.tif"), o
 ### reading in AOIs and a landcover tif to test plots
 CONUS_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
 AK_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
-CONUS_2020LC <- rast(here("Data", "Landcover", "CONUS", "ESACCI", "Clipped", "LC_CONUS_2020.tif"))
-AK_2020LC <- rast(here("Data", "Landcover", "Alaska", "ESACCI", "Clipped", "Reclassified", "LC_AK_2020.tif"))
+CONUS_LC <- rast(here("Data", "Landcover", "CONUS", "ESACCI", "Clipped", "LC_CONUS_2020.tif"))
+AK_LC <- rast(here("Data", "Landcover", "Alaska", "ESACCI", "Clipped", "Reclassified", "LC_AK_2020.tif"))
 CONUSdem_rast_resample <- rast(here("Data", "DEM", "CONUS", "CONUSDEMMosaic.tif"))
 AKdem_rast_resample <- rast(here("Data", "DEM", "Alaska", "AKDEMMosaic.tif"))
 CONUSSlope_rast <- rast(here("Data", "DEM", "CONUS", "CONUSSlope.tif"))
@@ -131,7 +160,7 @@ dem_plot <- ggplot() +
 
 lc_plot <- ggplot() +
   theme_bw() +
-  geom_spatraster(data = as.int(CONUS_2020LC)) +
+  geom_spatraster(data = as.factor(CONUS_Sturm)) +
   scale_fill_wiki_d(na.value = NA) +
   geom_sf(data = CONUS_AOI, fill = NA, color = "black")
 
@@ -157,7 +186,7 @@ dem_plot_ak <- ggplot() +
 
 lc_plot_ak <- ggplot() +
   theme_bw() +
-  geom_spatraster(data = as.int(AK_2020LC)) +
+  geom_spatraster(data = as.factor(AK_Sturm)) +
   scale_fill_wiki_d(na.value = NA) +
   geom_sf(data = AK_AOI, fill = NA, color = "black")
 

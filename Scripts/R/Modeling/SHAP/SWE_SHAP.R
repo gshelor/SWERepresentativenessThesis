@@ -2,7 +2,7 @@
 totalstarttime <- Sys.time()
 ##### Loading packages #####
 library(pacman)
-p_load(here, tidyverse, randomForest, sf, terra, sfext, caret, parallel, grateful, treeshap, data.table, mcprogress)
+p_load(here, tidyverse, randomForest, sf, sfext, terra, caret, parallel, grateful, treeshap, data.table, mcprogress, rsample)
 # options(mc.cores = parallel::detectCores())
 
 ##### reading in data #####
@@ -11,7 +11,7 @@ p_load(here, tidyverse, randomForest, sf, terra, sfext, caret, parallel, gratefu
 CONUS_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
 ### Alaska AOI
 AK_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_StateBoundary.gpkg"))
-RFModel <- readRDS(here("Data", "FittedModels", "Caret", "RF", "AnnualRFModel10.rds"))
+RFModel <- readRDS(here("Data", "FittedModels", "Caret", "RF", "AnnualCONUSRFModel_oob.rds"))
 
 ### saving variable names to be listed in ranking order later
 vars <- c("OctApr_prcpSumCDMSum", "OctApr_tmeanCDMSum", "elevation", "slope", "aspect", "landcover_triclass")
@@ -21,13 +21,21 @@ vars <- c("OctApr_prcpSumCDMSum", "OctApr_tmeanCDMSum", "elevation", "slope", "a
 # AK_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
 ### SNOTEL Climatologies used to fit the model
 # Snotel_Clim_sf <- read_sf(here("Data", "SNOTEL", "Combined", "GIS", "SnotelCombined_ClimatologyCovars.gpkg"))
-### SNOTEL Annual values for testing
-Snotel_sf <- read_sf(here("Data", "SNOTEL", "Combined", "GIS", "SnotelCombined_AnnualCovars_AnnualZeroPts.gpkg"))
+### SNOTEL Annual values
+SnotelCONUS_sf <- read_sf(here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUSAnnualZeroPts_PeakSWE_Covars.gpkg")) |>
+  drop_na(OctApr_prcpSumCDMSum, OctApr_tmeanCDMSum, elevation, slope, aspect, landcover_triclass)
+
+### converting to df for model fitting process
+SnotelCONUS_df <- sf_to_df(SnotelCONUS_sf) |>
+  drop_na(OctApr_prcpSumCDMSum, OctApr_tmeanCDMSum, elevation, slope, aspect, landcover_triclass)
+### making sure landcover is type integer
+SnotelCONUS_df$landcover <- as.integer(SnotelCONUS_df$landcover)
+SnotelCONUS_df$landcover_triclass <- as.integer(SnotelCONUS_df$landcover_triclass)
 
 ### converting to dfs for model fitting process
 # Snotel_Clim_df <- sf_to_df(Snotel_Clim_sf) |>
 #   drop_na()
-Snotel_df <- sf_to_df(Snotel_sf) |>
+Snotel_df <- sf_to_df(SnotelCONUS_sf) |>
   drop_na(OctApr_prcpSumCDMSum, OctApr_tmeanCDMSum, elevation, slope, aspect, landcover_triclass)
 ### making sure landcover is type integer
 # Snotel_Clim_df$landcover <- as.integer(Snotel_Clim_df$landcover)
@@ -37,7 +45,7 @@ Snotel_df$landcover_triclass <- as.integer(Snotel_df$landcover_triclass)
 
 ##### splitting data into training and testing datasets #####
 set.seed(802)
-Snotel_split <- initial_split(Snotel_df, prop = 0.75)
+Snotel_split <- initial_split(Snotel_df, prop = 0.75, strata = "peak_swe")
 Snotel_train <- training(Snotel_split)
 Snotel_test <- testing(Snotel_split)
 
@@ -54,6 +62,27 @@ test_y <- Snotel_test$peak_swe
 # ?unify
 UnifiedRF <- unify(RFModel$finalModel, data = train_OctAprAspect_Nosradtmintmax_x)
 
+
+##### TESTING TREESHAP SPEED #####
+### going to compare it to python's treeexplainer and fasttreeshap
+year <- 1996
+poopypants_preds <- fread(file = here("Data", "SHAP", "PredictorCSVs", "CONUS", paste0("CONUS_SWEmaxPredictors", year, ".csv")))
+poopypants_preds_shap <- head(poopypants_preds, 100) |>
+  select(OctApr_prcpSumCDMSum, OctApr_tmeanCDMSum, elevation, slope, aspect, landcover_triclass) |>
+  as.data.frame()
+# colnames(poopypants_preds) <- c("x", "y", "peak_swe")
+
+starttime_test <- Sys.time()
+set.seed(802)
+CONUSTreeshap <- treeshap(unified_model = UnifiedRF, x = poopypants_preds_shap)
+endtime_test <- Sys.time()
+endtime_test - starttime_test
+
+
+
+##### END OF POOPYPANTS TREESHAP TESTS #####
+print("POOPYPANTS STOP NOW!!")
+
 ### years of study period
 years <- 1993:2020
 
@@ -66,13 +95,13 @@ SHAPFunc <- function(year){
   ### reading in csv versions of data frames so treeshap can understand them
   ### SWE_max predictions
   # print("reading in prediction csv")
-  CONUSPredictions <- fread(file = here("Data", "SHAP", "PredictionCSVs", "CONUS", paste0("CONUS_SWEmaxPredictions", year, ".csv")), data.table = FALSE)
+  CONUSPredictions <- fread(file = here("Data", "SHAP", "PredictionCSVs", "CONUS", paste0("CONUS_SWEmaxPredictions", year, ".csv")))
   ### removing xy
   # CONUSPredictions_NoXY <- CONUSPredictions[,3]
   colnames(CONUSPredictions) <- c("x", "y", "peak_swe")
   
   # print("reading in predictor csv")
-  CONUSPredictors <- fread(file = here("Data", "SHAP", "PredictorCSVs", "CONUS", paste0("CONUS_SWEmaxPredictors", year, ".csv")), data.table = FALSE) #|>
+  CONUSPredictors <- fread(file = here("Data", "SHAP", "PredictorCSVs", "CONUS", paste0("CONUS_SWEmaxPredictors", year, ".csv"))) #|>
     # filter(paste0(x,y) %in% paste0(CONUSPredictions$x, CONUSPredictions$y))
   ### removing xy data for treeshap
   # CONUSPredictors_NoXY <- CONUSPredictors |>

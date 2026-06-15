@@ -1,18 +1,21 @@
 ##### Script for Daymet resampling #####
 
-### Daymet mosaics need to be resampled to align with land cover
+### Daymet mosaics need to be resampled to align with sturm and liston classes
 
 ##### loading packages, reading in data to borrow CRS from #####
 library(pacman)
-p_load(here, tidyverse, terra, sf, daymetr)
+p_load(here, tidyverse, terra, sf, daymetr, parallel, mcprogress, spEnviroDistr, arrow, geoarrow, sfarrow)
+
+starttime <- Sys.time()
 
 ### reading in AOIs
-AK_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
-CONUS_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
+AK_AOI <- vect(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
+CONUS_AOI <- vect(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
 
 ### reading in landcovers to use as basis for resampling and cropping
-AK_2020LC <- rast(here("Data", "Landcover", "Alaska", "ESACCI", "Clipped", "Reclassified", "LC_AK_2020.tif"))
-CONUS_2020LC <- rast(here("Data", "Landcover", "CONUS", "ESACCI", "Clipped", "Reclassified", "LC_CONUS_2020.tif"))
+## use sturm and liston tiffs instead
+AK_Sturm <- rast(here("Data", "SturmListon2021Classes", "Resampled", "AKSturmClasses.tif"))
+CONUS_Sturm <- rast(here("Data", "SturmListon2021Classes", "Resampled", "CONUSSturmClasses.tif"))
 
 ##### Converting CONUS netCDF files to geotiff so I can reproject and crop and resample them in QGIS or ArcPro or python maybe because the terra crop and mask functions didn't work for me for some reason #####
 ### please god let this work I am sad and have been in my office for many hours begging and pleading for this to get easier instead of harder
@@ -123,71 +126,71 @@ CONUS_mosaic_prcp_rast_list_filenames <- list.files(path = here("Data", "Daymet"
 
 
 ##### reprojecting, resampling, cropping, and writing out new files for CONUS #####
-print("reprojecting and resampling and cropping CONUS temperature climatology tifs")
-for (file in 1:length(CONUS_climatology_temp_rast_list)){
-  print(file/length(CONUS_climatology_temp_rast_list))
-  print(CONUS_climatology_temp_rast_list_filenames[file])
-  temp_rast <- rast(CONUS_climatology_temp_rast_list[file])
-  temp_rast <- project(temp_rast, crs(CONUS_AOI))
-  temp_rast_crop <- crop(temp_rast, CONUS_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, CONUS_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "CONUS", "Climatology", "Resampled", CONUS_climatology_temp_rast_list_filenames[file]), overwrite = TRUE)
+### creating function to call in parallel to perform raster geoprocessing operations for temperature climatology tifs
+# CONUS_climatology_temp_rast_list
+conusclimresample_func <- function(i, rast_file_list, rast_filename_list){
+  # print(file/length(CONUS_climatology_temp_rast_list))
+  # print(CONUS_climatology_temp_rast_list_filenames[file])
+  temp_rast <- rast(rast_file_list[i])
+  temp_rast <- project(temp_rast, CONUS_Sturm, method = 'cubicspline', threads = TRUE)
+  temp_rast_crop <- crop(fillNA(temp_rast, w = 3, i = 5), CONUS_AOI, mask = TRUE)
+  # temp_rast_resampled <- resample(temp_rast_crop, CONUS_Sturm, method = "cubicspline", threads = TRUE)
+  writeRaster(temp_rast_crop, here("Data", "Daymet", "CONUS", "Climatology", "Resampled", rast_filename_list[i]), overwrite = TRUE)
+  ### having the function return 0 so I'm not storing a large number of rasters in memory for no reason
+  return(0)
 }
+
+print("reprojecting and resampling and cropping CONUS temperature climatology tifs")
+### calling function to reproject and resample CONUS temp climatology rasters
+pmclapply(1:length(CONUS_climatology_temp_rast_list), conusclimresample_func, rast_file_list = CONUS_climatology_temp_rast_list, rast_filename_list = CONUS_climatology_temp_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(CONUS_climatology_temp_rast_list), floor(detectCores()/3), length(CONUS_climatology_temp_rast_list)))
 
 print("reprojecting and resampling and cropping CONUS srad climatology tifs")
-for (file in 1:length(CONUS_climatology_srad_rast_list)){
-  print(file/length(CONUS_climatology_srad_rast_list))
-  print(CONUS_climatology_srad_rast_list_filenames[file])
-  temp_rast <- rast(CONUS_climatology_srad_rast_list[file])
-  temp_rast <- project(temp_rast, crs(CONUS_AOI))
-  temp_rast_crop <- crop(temp_rast, CONUS_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, CONUS_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "CONUS", "Climatology", "Resampled", CONUS_climatology_srad_rast_list_filenames[file]), overwrite = TRUE)
-}
+### calling function to reproject and resample CONUS temp climatology rasters
+pmclapply(1:length(CONUS_climatology_srad_rast_list), conusclimresample_func, rast_file_list = CONUS_climatology_srad_rast_list, rast_filename_list = CONUS_climatology_srad_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(CONUS_climatology_srad_rast_list), floor(detectCores()/3), length(CONUS_climatology_srad_rast_list)))
 
 print("reprojecting and resampling and cropping CONUS prcp climatology tifs")
-for (file in 1:length(CONUS_climatology_prcp_rast_list)){
-  print(file/length(CONUS_climatology_prcp_rast_list))
-  print(CONUS_climatology_prcp_rast_list_filenames[file])
-  temp_rast <- rast(CONUS_climatology_prcp_rast_list[file])
-  temp_rast <- project(temp_rast, crs(CONUS_AOI))
-  temp_rast_crop <- crop(temp_rast, CONUS_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, CONUS_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "CONUS", "Climatology", "Resampled", CONUS_climatology_prcp_rast_list_filenames[file]), overwrite = TRUE)
-}
+### calling function to reproject and resample CONUS prcp climatology rasters
+pmclapply(1:length(CONUS_climatology_prcp_rast_list), conusclimresample_func, rast_file_list = CONUS_climatology_prcp_rast_list, rast_filename_list = CONUS_climatology_prcp_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(CONUS_climatology_prcp_rast_list), floor(detectCores()/3), length(CONUS_climatology_prcp_rast_list)))
 
+##### CONUS Annual Mosaic Resampling #####
 print("reprojecting and resampling and cropping CONUS temperature (tmin, tmean, tmax) mosaiced tiffs (Separated by var, year, month)")
-for (file in 1:length(CONUS_mosaic_temp_rast_list)){
-  print(file/length(CONUS_mosaic_temp_rast_list))
-  print(CONUS_mosaic_temp_rast_list_filenames[file])
-  temp_rast <- rast(CONUS_mosaic_temp_rast_list[file])
-  temp_rast <- project(temp_rast, crs(CONUS_AOI))
-  temp_rast_crop <- crop(temp_rast, CONUS_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, CONUS_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", CONUS_mosaic_temp_rast_list_filenames[file]), overwrite = TRUE)
+conusmosaicresample_func <- function(i, rast_file_list, rast_filename_list){
+  # print(file/length(CONUS_mosaic_temp_rast_list))
+  # print(CONUS_mosaic_temp_rast_list_filenames[file])
+  temp_rast <- rast(rast_file_list[i])
+  temp_rast <- project(temp_rast, CONUS_Sturm, method = 'cubicspline', threads = TRUE)
+  temp_rast_crop <- crop(fillNA(temp_rast, w = 3, i = 5), CONUS_AOI, mask = TRUE)
+  # temp_rast_resampled <- resample(temp_rast_crop, CONUS_Sturm, method = "cubicspline", threads = TRUE)
+  writeRaster(temp_rast_crop, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", rast_filename_list[i]), overwrite = TRUE)
+  return(0)
 }
+### calling function to reproject and resample CONUS temperature rasters
+pmclapply(1:length(CONUS_mosaic_temp_rast_list), conusmosaicresample_func, rast_file_list = CONUS_mosaic_temp_rast_list, rast_filename_list = CONUS_mosaic_temp_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(CONUS_mosaic_temp_rast_list), floor(detectCores()/3), length(CONUS_mosaic_temp_rast_list)))
 
 print("reprojecting and resampling and cropping srad CONUS mosaiced tiffs (Separated by year, month)")
-for (file in 1:length(CONUS_mosaic_srad_rast_list)){
-  print(file/length(CONUS_mosaic_srad_rast_list))
-  print(CONUS_mosaic_srad_rast_list_filenames[file])
-  temp_rast <- rast(CONUS_mosaic_srad_rast_list[file])
-  temp_rast <- project(temp_rast, crs(CONUS_AOI))
-  temp_rast_crop <- crop(temp_rast, CONUS_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, CONUS_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", CONUS_mosaic_srad_rast_list_filenames[file]), overwrite = TRUE)
-}
+# for (file in 1:length(CONUS_mosaic_srad_rast_list)){
+#   print(file/length(CONUS_mosaic_srad_rast_list))
+#   print(CONUS_mosaic_srad_rast_list_filenames[file])
+#   temp_rast <- rast(CONUS_mosaic_srad_rast_list[file])
+#   temp_rast <- project(temp_rast, crs(CONUS_AOI))
+#   temp_rast_crop <- crop(temp_rast, CONUS_AOI, mask = TRUE)
+#   temp_rast_resampled <- resample(temp_rast_crop, CONUS_Sturm, method = "cubicspline", threads = TRUE)
+#   writeRaster(temp_rast_resampled, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", CONUS_mosaic_srad_rast_list_filenames[file]), overwrite = TRUE)
+# }
+### calling function to reproject and resample CONUS temperature rasters
+pmclapply(1:length(CONUS_mosaic_srad_rast_list), conusmosaicresample_func, rast_file_list = CONUS_mosaic_srad_rast_list, rast_filename_list = CONUS_mosaic_srad_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(CONUS_mosaic_srad_rast_list), floor(detectCores()/3), length(CONUS_mosaic_srad_rast_list)))
 
 print("reprojecting and resampling and cropping prcp CONUS mosaiced tiffs (Separated by year, month)")
-for (file in 1:length(CONUS_mosaic_prcp_rast_list)){
-  print(file/length(CONUS_mosaic_prcp_rast_list))
-  print(CONUS_mosaic_prcp_rast_list_filenames[file])
-  temp_rast <- rast(CONUS_mosaic_prcp_rast_list[file])
-  temp_rast <- project(temp_rast, crs(CONUS_AOI))
-  temp_rast_crop <- crop(temp_rast, CONUS_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, CONUS_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", CONUS_mosaic_prcp_rast_list_filenames[file]), overwrite = TRUE)
-}
+# for (file in 1:length(CONUS_mosaic_prcp_rast_list)){
+#   print(file/length(CONUS_mosaic_prcp_rast_list))
+#   print(CONUS_mosaic_prcp_rast_list_filenames[file])
+#   temp_rast <- rast(CONUS_mosaic_prcp_rast_list[file])
+#   temp_rast <- project(temp_rast, crs(CONUS_AOI))
+#   temp_rast_crop <- crop(temp_rast, CONUS_AOI, mask = TRUE)
+#   temp_rast_resampled <- resample(temp_rast_crop, CONUS_Sturm, method = "cubicspline", threads = TRUE)
+#   writeRaster(temp_rast_resampled, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", CONUS_mosaic_prcp_rast_list_filenames[file]), overwrite = TRUE)
+# }
+pmclapply(1:length(CONUS_mosaic_prcp_rast_list), conusmosaicresample_func, rast_file_list = CONUS_mosaic_prcp_rast_list, rast_filename_list = CONUS_mosaic_prcp_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(CONUS_mosaic_prcp_rast_list), floor(detectCores()/3), length(CONUS_mosaic_prcp_rast_list)))
 
 
 ##### Converting Alaska netCDF files to geotiff so I can reproject and crop and resample them in QGIS or ArcPro or python maybe because the terra crop and mask functions didn't work for me for some reason #####
@@ -294,70 +297,91 @@ AK_mosaic_prcp_rast_list_filenames <- list.files(path = here("Data", "Daymet", "
 
 
 ##### reprojecting, resampling, cropping, and writing out new files for Alaska #####
-print("reprojecting and resampling and cropping Alaska temperature climatology tifs")
-for (file in 1:length(AK_climatology_temp_rast_list)){
-  print(file/length(AK_climatology_temp_rast_list))
-  print(AK_climatology_temp_rast_list_filenames[file])
-  temp_rast <- rast(AK_climatology_temp_rast_list[file])
-  temp_rast <- project(temp_rast, crs(AK_AOI))
-  temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, AK_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", AK_climatology_temp_rast_list_filenames[file]), overwrite = TRUE)
+### function for reprojecting and cropping alaska climatology tifs
+AKclimresample_func <- function(i, rast_file_list, rast_filename_list){
+  # print(file/length(AK_climatology_temp_rast_list))
+  # print(AK_climatology_temp_rast_list_filenames[file])
+  temp_rast <- rast(rast_file_list[i])
+  temp_rast <- project(temp_rast, AK_Sturm, method = 'cubicspline', threads = TRUE)
+  temp_rast_crop <- crop(fillNA(temp_rast, w = 3, i = 7), AK_AOI, mask = TRUE)
+  # temp_rast_resampled <- resample(temp_rast_crop, AK_Sturm, method = "cubicspline", threads = TRUE)
+  writeRaster(temp_rast_crop, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", rast_filename_list[i]), overwrite = TRUE)
+  return(0)
 }
+
+print("reprojecting and resampling and cropping Alaska temperature climatology tifs")
+### calling function to reproject and resample Alaska temp climatology rasters
+pmclapply(1:length(AK_climatology_temp_rast_list), AKclimresample_func, rast_file_list = AK_climatology_temp_rast_list, rast_filename_list = AK_climatology_temp_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(AK_climatology_temp_rast_list), floor(detectCores()/3), length(AK_climatology_temp_rast_list)))
 
 print("reprojecting and resampling and cropping Alaska srad climatology tifs")
-for (file in 1:length(AK_climatology_srad_rast_list)){
-  print(file/length(AK_climatology_srad_rast_list))
-  print(AK_climatology_srad_rast_list_filenames[file])
-  temp_rast <- rast(AK_climatology_srad_rast_list[file])
-  temp_rast <- project(temp_rast, crs(AK_AOI))
-  temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, AK_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", AK_climatology_srad_rast_list_filenames[file]), overwrite = TRUE)
-}
+# for (file in 1:length(AK_climatology_srad_rast_list)){
+#   print(file/length(AK_climatology_srad_rast_list))
+#   print(AK_climatology_srad_rast_list_filenames[file])
+#   temp_rast <- rast(AK_climatology_srad_rast_list[file])
+#   temp_rast <- project(temp_rast, crs(AK_AOI))
+#   temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
+#   temp_rast_resampled <- resample(temp_rast_crop, AK_Sturm, method = "cubicspline", threads = TRUE)
+#   writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", AK_climatology_srad_rast_list_filenames[file]), overwrite = TRUE)
+# }
+### calling function to reproject and resample Alaska srad climatology rasters
+pmclapply(1:length(AK_climatology_srad_rast_list), AKclimresample_func, rast_file_list = AK_climatology_srad_rast_list, rast_filename_list = AK_climatology_srad_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(AK_climatology_srad_rast_list), floor(detectCores()/3), length(AK_climatology_srad_rast_list)))
 
 print("reprojecting and resampling and cropping Alaska prcp climatology tifs")
-for (file in 1:length(AK_climatology_prcp_rast_list)){
-  print(file/length(AK_climatology_prcp_rast_list))
-  print(AK_climatology_prcp_rast_list_filenames[file])
-  temp_rast <- rast(AK_climatology_prcp_rast_list[file])
-  temp_rast <- project(temp_rast, crs(AK_AOI))
-  temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, AK_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", AK_climatology_prcp_rast_list_filenames[file]), overwrite = TRUE)
+# for (file in 1:length(AK_climatology_prcp_rast_list)){
+#   print(file/length(AK_climatology_prcp_rast_list))
+#   print(AK_climatology_prcp_rast_list_filenames[file])
+#   temp_rast <- rast(AK_climatology_prcp_rast_list[file])
+#   temp_rast <- project(temp_rast, crs(AK_AOI))
+#   temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
+#   temp_rast_resampled <- resample(temp_rast_crop, AK_Sturm, method = "cubicspline", threads = TRUE)
+#   writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", AK_climatology_prcp_rast_list_filenames[file]), overwrite = TRUE)
+# }
+### calling function to reproject and resample all of the AK prcp climatology rasters
+pmclapply(1:length(AK_climatology_prcp_rast_list), AKclimresample_func, rast_file_list = AK_climatology_prcp_rast_list, rast_filename_list = AK_climatology_prcp_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(AK_climatology_prcp_rast_list), floor(detectCores()/3), length(AK_climatology_prcp_rast_list)))
+
+
+##### Reprojecting, resampling, and cropping annual Alaska daymet tifs
+print("reprojecting and resampling and cropping Alaska temperature (tmin, tmean, tmax) mosaiced tiffs (Separated by var, year, month)")
+AKmosaicresample_func <- function(i, rast_file_list, rast_filename_list){
+  # print(file/length(AK_mosaic_temp_rast_list))
+  # print(AK_mosaic_temp_rast_list_filenames[file])
+  temp_rast <- rast(rast_file_list[i])
+  temp_rast <- project(temp_rast, AK_Sturm, method = 'cubicspline', threads = TRUE)
+  temp_rast_crop <- crop(fillNA(temp_rast, w = 3, i = 7), AK_AOI, mask = TRUE)
+  # temp_rast_resampled <- resample(temp_rast_crop, AK_Sturm, method = "cubicspline", threads = TRUE)
+  writeRaster(temp_rast_crop, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", rast_filename_list[i]), overwrite = TRUE)
+  return(0)
 }
 
-print("reprojecting and resampling and cropping Alaska temperature (tmin, tmean, tmax) mosaiced tiffs (Separated by var, year, month)")
-for (file in 1:length(AK_mosaic_temp_rast_list)){
-  print(file/length(AK_mosaic_temp_rast_list))
-  print(AK_mosaic_temp_rast_list_filenames[file])
-  temp_rast <- rast(AK_mosaic_temp_rast_list[file])
-  temp_rast <- project(temp_rast, crs(AK_AOI))
-  temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, AK_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", AK_mosaic_temp_rast_list_filenames[file]), overwrite = TRUE)
-}
+### calling function to reproject and resample alaska temperature tifs from each year
+pmclapply(1:length(AK_mosaic_temp_rast_list), AKmosaicresample_func, rast_file_list = AK_mosaic_temp_rast_list, rast_filename_list = AK_mosaic_temp_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(AK_mosaic_temp_rast_list), floor(detectCores()/3), length(AK_mosaic_temp_rast_list)))
 
 print("reprojecting and resampling and cropping srad Alaska mosaiced tiffs (Separated by year, month)")
-for (file in 1:length(AK_mosaic_srad_rast_list)){
-  print(file/length(AK_mosaic_srad_rast_list))
-  print(AK_mosaic_srad_rast_list_filenames[file])
-  temp_rast <- rast(AK_mosaic_srad_rast_list[file])
-  temp_rast <- project(temp_rast, crs(AK_AOI))
-  temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, AK_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", AK_mosaic_srad_rast_list_filenames[file]), overwrite = TRUE)
-}
+# for (file in 1:length(AK_mosaic_srad_rast_list)){
+#   print(file/length(AK_mosaic_srad_rast_list))
+#   print(AK_mosaic_srad_rast_list_filenames[file])
+#   temp_rast <- rast(AK_mosaic_srad_rast_list[file])
+#   temp_rast <- project(temp_rast, crs(AK_AOI))
+#   temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
+#   temp_rast_resampled <- resample(temp_rast_crop, AK_Sturm, method = "cubicspline", threads = TRUE)
+#   writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", AK_mosaic_srad_rast_list_filenames[file]), overwrite = TRUE)
+# }
+### calling function to reproject and resample alaska srad tifs from each year
+pmclapply(1:length(AK_mosaic_srad_rast_list), AKmosaicresample_func, rast_file_list = AK_mosaic_srad_rast_list, rast_filename_list = AK_mosaic_srad_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(AK_mosaic_srad_rast_list), floor(detectCores()/3), length(AK_mosaic_srad_rast_list)))
 
 print("reprojecting and resampling and cropping prcp Alaska mosaiced tiffs (Separated by year, month)")
-for (file in 1:length(AK_mosaic_prcp_rast_list)){
-  print(file/length(AK_mosaic_prcp_rast_list))
-  print(AK_mosaic_prcp_rast_list_filenames[file])
-  temp_rast <- rast(AK_mosaic_prcp_rast_list[file])
-  temp_rast <- project(temp_rast, crs(AK_AOI))
-  temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
-  temp_rast_resampled <- resample(temp_rast_crop, AK_2020LC, method = "cubicspline", threads = TRUE)
-  writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", AK_mosaic_prcp_rast_list_filenames[file]), overwrite = TRUE)
-}
+# for (file in 1:length(AK_mosaic_prcp_rast_list)){
+#   print(file/length(AK_mosaic_prcp_rast_list))
+#   print(AK_mosaic_prcp_rast_list_filenames[file])
+#   temp_rast <- rast(AK_mosaic_prcp_rast_list[file])
+#   temp_rast <- project(temp_rast, crs(AK_AOI))
+#   temp_rast_crop <- crop(temp_rast, AK_AOI, mask = TRUE)
+#   temp_rast_resampled <- resample(temp_rast_crop, AK_Sturm, method = "cubicspline", threads = TRUE)
+#   writeRaster(temp_rast_resampled, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", AK_mosaic_prcp_rast_list_filenames[file]), overwrite = TRUE)
+# }
+### calling function to reproject and resample alaska prcp tifs from each year
+pmclapply(1:length(AK_mosaic_prcp_rast_list), AKmosaicresample_func, rast_file_list = AK_mosaic_prcp_rast_list, rast_filename_list = AK_mosaic_prcp_rast_list_filenames, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(AK_mosaic_prcp_rast_list), floor(detectCores()/3), length(AK_mosaic_prcp_rast_list)))
 
 
+endtime <- Sys.time()
+endtime - starttime

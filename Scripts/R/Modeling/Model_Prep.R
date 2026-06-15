@@ -9,8 +9,8 @@ CONUSClimstarttime <- Sys.time()
 ### all peak swe points for each site for all 28 years
 # Snotel_CONUS <- read_sf(here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Climatology", "SnotelData_CONUS_PeakSWEClimatology.gpkg"))
 # Snotel_AK <- read_sf(here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Climatology", "SnotelData_AK_PeakSWEClimatology.gpkg"))
-CONUS_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
-AK_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
+CONUS_AOI <- vect(here("Data", "L3_Ecoregions_USB", "CONUS", "CONUS_AOI.gpkg"))
+AK_AOI <- vect(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
 
 
 ##### reading in CONUS climatologies #####
@@ -386,7 +386,7 @@ LC_CONUS_TriClass_rast_list <- list(LC_CONUS_TriClass_1993, LC_CONUS_TriClass_19
 # AKClimStartTime <- Sys.time()
 # ### reading in Alaska data
 # Snotel_AK <- read_sf(here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Climatology", "SnotelData_AK_PeakSWEClimatology.gpkg"))
-AK_AOI <- read_sf(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
+# AK_AOI <- vect(here("Data", "L3_Ecoregions_USB", "Alaska", "AK_AOI.gpkg"))
 
 ##### Reading in Alaska Climatology rasters #####
 ### prcpSum

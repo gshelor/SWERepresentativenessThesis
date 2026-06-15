@@ -2,11 +2,11 @@
 ##### loading packages #####
 starttime <- Sys.time()
 library(pacman)
-p_load(here, tidyverse, sf, terra, parallel)
+p_load(here, tidyverse, sf, terra, parallel, mcprogress)
 # options(mc.cores = parallel::detectCores())
 
 ##### Calculating CDMs from Climatologies #####
-for (month_num in 1:12){
+create_climatology_cdm <- function(month_num){
   if (month_num == 1){
     month_char <- "Jan"
   } else if (month_num == 2){
@@ -80,12 +80,19 @@ for (month_num in 1:12){
   writeRaster(temp_prcpMean_AK_CDM_rast, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", "CDM", paste0("prcpMean_", month_char, "ClimatologyCDM.tif")), overwrite = TRUE)
   writeRaster(temp_prcpSum_AK_CDM_rast, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", "CDM", paste0("prcpSum_", month_char, "ClimatologyCDM.tif")), overwrite = TRUE)
   writeRaster(temp_tmean_AK_CDM_rast, here("Data", "Daymet", "Alaska", "Climatology", "Resampled", "CDM", paste0("tmean_", month_char, "ClimatologyCDM.tif")), overwrite = TRUE)
+
+  ### returning 0 so I don't end up accidentally storing a bunch of rasters in memory when I don't want to
+  return(0)
 }
+
+### calling function in parallel by month
+pmclapply(1:12, create_climatology_cdm, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < 12, floor(detectCores()/3), 12))
 
 
 
 ##### Calculating CDMs for individual years #####
-for (year_num in 1992:2020){
+### 1992:2020
+create_annual_cdm <- function(year_num){
     for (month_num in 1:12){
       ### setting month as a string for when I save the CDM tif
       if (month_num == 1){
@@ -113,7 +120,7 @@ for (year_num in 1992:2020){
       } else{
         month_char <- "Dec"
       }
-      print(paste("Creating CDMs for CONUS, year:", year_num, "month:", month_char))
+      # print(paste("Creating CDMs for CONUS, year:", year_num, "month:", month_char))
       ### reading in CONUS rasters
       ## somehow I fucked up during the resampling of the mean rasters and left out an underscore in the filename. The data is fine, but the file name was intended to follow the same pattern as the other Daymet variables and I messed that one up. oops
       if (month_num == 1){
@@ -132,6 +139,7 @@ for (year_num in 1992:2020){
       temp_prcpSum_tmean_rast <- c(temp_prcpSum_rast, temp_tmean_rast)
 
       ### creating CDM
+      ## for precipitation, if the mean temperature raster is >= 10 at a given pixel, the corresponding precip pixel is set to 0
       temp_prcpMean_CDM_rast <- lapp(temp_prcpMean_tmean_rast, fun=function(x, y){x[y >= 10] <- 0; return(x)})
       temp_prcpSum_CDM_rast <- lapp(temp_prcpSum_tmean_rast, fun=function(x, y){x[y >= 10] <- 0; return(x)})
       ## tmean CDM
@@ -146,7 +154,7 @@ for (year_num in 1992:2020){
       writeRaster(temp_tmean_CDM_rast, here("Data", "Daymet", "CONUS", "Mosaics", "TIFFs", "ClippedResampled", "CDM", paste0("tmean_", month_char, year_num, "CDM.tif")), overwrite = TRUE)
       
       ### Alaska
-      print(paste("Creating CDMs for Alaska, year:", year_num, "month:", month_char))
+      # print(paste("Creating CDMs for Alaska, year:", year_num, "month:", month_char))
       ### reading in Alaska rasters
       if (month_num == 1){
         temp_prcpMean_AK_rast <- rast(here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", paste0("prcp", year_num, month_char, "Mean.tif")))
@@ -178,7 +186,12 @@ for (year_num in 1992:2020){
       writeRaster(temp_prcpSum_AK_CDM_rast, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", "CDM", paste0("prcpSum_", month_char, year_num, "CDM.tif")), overwrite = TRUE)
       writeRaster(temp_tmean_AK_CDM_rast, here("Data", "Daymet", "Alaska", "Mosaics", "TIFFs", "ClippedResampled", "CDM", paste0("tmean_", month_char, year_num, "CDM.tif")), overwrite = TRUE)
   }
+  ### returning 0 so I don't end up accidentally storing a bunch of rasters in memory when I don't want to
+  return(0)
 }
+
+### calling function in parallel by year
+pmclapply(1992:2020, create_annual_cdm, mc.set.seed = 802, mc.cores = ifelse(detectCores() - 2 < length(1992:2020), floor(detectCores()/2), length(1992:2020)))
 
 
 endtime <- Sys.time()

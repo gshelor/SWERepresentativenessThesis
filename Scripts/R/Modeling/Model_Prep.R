@@ -2,7 +2,7 @@
 Totalstarttime <- Sys.time()
 ##### loading packages, reading in data #####
 library(pacman)
-p_load(here, tidyverse, sf, terra, parallel, rsample, mcprogress)
+p_load(here, tidyverse, sf, terra, parallel, rsample, mcprogress, arrow, geoarrow, sfarrow, sfext)
 # options(mc.cores = parallel::detectCores())
 
 CONUSClimstarttime <- Sys.time()
@@ -1137,12 +1137,23 @@ for (year in 1:length(years)){
   }
 }
 ### storing combined years with landcover added back in the Snotel_CONUS variable
-Snotel_CONUS <- temp_snotel
+Snotel_CONUS <- temp_snotel |>
+  drop_na()
 
 ##### writing out annual CONUS gpkg with covariates #####
 # write_sf(Snotel_CONUS, here("Data", "SNOTEL", "CONUS", "GIS", "SHP", "SnotelCONUS_PeakSWE_Covars.shp"))
 # write_sf(Snotel_CONUS, here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUS_PeakSWE_Covars.gpkg"), append = FALSE)
 write_sf(Snotel_CONUS, here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUSAnnualZeroPts_PeakSWE_Covars.gpkg"), append = FALSE)
+
+### writing out as geoparquet too
+sfarrow::st_write_parquet(Snotel_CONUS, here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUSAnnualZeroPts_PeakSWE_Covars.parquet"))
+
+### converting to df to see what file size looks like as tabular parquet (same file extension so probably not a difference other than the geometry info would be stored slightly less complexly)
+Snotel_CONUS_df <- sf_to_df(Snotel_CONUS, crs = st_crs(Snotel_CONUS)) |>
+  drop_na()
+
+### writing out as tabular dataset since that will be more useful for modeling anyway
+arrow::write_parquet(Snotel_CONUS_df, here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUSAnnualZeroPts_PeakSWE_Covars_df.parquet"))
 
 CONUSEndtime <- Sys.time()
 CONUStime <- CONUSEndtime - CONUSStarttime
@@ -1515,11 +1526,22 @@ for (year in 1:length(years)){
   }
 }
 ### storing combined years with landcover added back in the Snotel_AK variable
-Snotel_AK <- temp_snotel
+Snotel_AK <- temp_snotel |>
+  drop_na()
 
 ##### writing out annual Alaska gpkg with covariates #####
 # write_sf(Snotel_AK, here("Data", "SNOTEL", "Alaska", "GIS", "SHP", "SnotelAK_PeakSWE_Covars.shp"), append = FALSE)
 write_sf(Snotel_AK, here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Annual", "SnotelAK_PeakSWE_Covars.gpkg"), append = FALSE)
+
+### writing out as geoparquet too
+sfarrow::st_write_parquet(Snotel_AK, here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Annual", "SnotelAK_PeakSWE_Covars.parquet"))
+
+### converting to df to see what file size looks like as tabular parquet (same file extension so probably not a difference other than the geometry info would be stored slightly less complexly)
+Snotel_AK_df <- sf_to_df(Snotel_AK, crs = st_crs(Snotel_AK)) |>
+  drop_na()
+
+### writing out as tabular dataset since that will be more useful for modeling anyway
+arrow::write_parquet(Snotel_AK_df, here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Annual", "SnotelAK_PeakSWE_Covars_df.parquet"))
 
 AKEndtime <- Sys.time()
 AKtime <- AKEndtime - AKStarttime
@@ -1531,19 +1553,48 @@ combinestarttime <- Sys.time()
 # Snotel_CONUS_clim <- read_sf(here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Climatology", "SnotelCONUS_PeakSWEClimatology_Covars.gpkg"))
 # Snotel_AK_clim <- read_sf(here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Climatology", "SnotelAK_PeakSWEClimatology_Covars.gpkg"))
 # Snotel_CONUS <- read_sf(here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUS_PeakSWE_Covars.gpkg"))
-Snotel_CONUS <- read_sf(here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUSAnnualZeroPts_PeakSWE_Covars.gpkg"))
-Snotel_AK <- read_sf(here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Annual", "SnotelAK_PeakSWE_Covars.gpkg"))
+Snotel_CONUS <- st_read_parquet(here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUSAnnualZeroPts_PeakSWE_Covars.parquet"))
+Snotel_AK <- st_read_parquet(here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Annual", "SnotelAK_PeakSWE_Covars.parquet"))
 
 ### binding appropriate files
 # Snotel_Combined_Clim <- rbind(Snotel_CONUS_clim, st_transform(Snotel_AK_clim, crs(Snotel_CONUS_clim)))
-Snotel_Combined <- rbind(Snotel_CONUS, st_transform(Snotel_AK, crs(Snotel_CONUS)))
+Snotel_Combined <- rbind(Snotel_CONUS, st_transform(Snotel_AK, st_crs(Snotel_CONUS)))
 
 # write_sf(Snotel_Combined_Clim, here("Data", "SNOTEL", "Combined", "GIS", "SnotelCombined_ClimatologyCovars.gpkg"), append = FALSE)
 # write_sf(Snotel_Combined, here("Data", "SNOTEL", "Combined", "GIS", "SnotelCombined_AnnualCovars.gpkg"), append = FALSE)
 write_sf(Snotel_Combined, here("Data", "SNOTEL", "Combined", "GIS", "SnotelCombined_AnnualCovars_AnnualZeroPts.gpkg"), append = FALSE)
+### writing out as geoparquet too
+sfarrow::st_write_parquet(Snotel_Combined, here("Data", "SNOTEL", "Combined", "GIS", "SnotelCombined_AnnualCovars_AnnualZeroPts.parquet"))
+
 
 combineendtime <- Sys.time()
 combinetime <- combineendtime - combinestarttime
+
+
+##### Creating Train/Test Splits for each Region #####
+### reading in saved dataframes
+SnotelAK_df <- arrow::read_parquet(here("Data", "SNOTEL", "Alaska", "GIS", "GPKG", "Annual", "SnotelAK_PeakSWE_Covars_df.parquet"))
+SnotelCONUS_df <- arrow::read_parquet(here("Data", "SNOTEL", "CONUS", "GIS", "GPKG", "Annual", "SnotelCONUSAnnualZeroPts_PeakSWE_Covars_df.parquet"))
+### splitting CONUS
+set.seed(802)
+SnotelCONUS_split <- initial_split(SnotelCONUS_df, prop = 0.75, strata = peak_swe)
+SnotelCONUS_train <- training(SnotelCONUS_split) |>
+  drop_na()
+### saving training and testing files so I can read them into python by itself since I like the stratifying in rsample more than I like the default splitting in scikit-learn
+write_parquet(SnotelCONUS_train, here("Data", "SNOTEL", "CONUS", "Modeling", "SnotelCONUSAnnual_Train.parquet"))
+SnotelCONUS_test <- testing(SnotelCONUS_split) |>
+  drop_na()
+write_parquet(SnotelCONUS_test, here("Data", "SNOTEL", "CONUS", "Modeling", "SnotelCONUSAnnual_Test.parquet"))
+### splitting Alaska
+set.seed(802)
+SnotelAK_split <- initial_split(SnotelAK_df, prop = 0.75, strata = peak_swe)
+SnotelAK_train <- training(SnotelAK_split) |>
+  drop_na()
+### saving training and testing files so I can read them into python by itself since I like the stratifying in rsample more than I like the default splitting in scikit-learn
+write_parquet(SnotelAK_train, here("Data", "SNOTEL", "Alaska", "Modeling", "SnotelAKAnnual_Train.parquet"))
+SnotelAK_test <- testing(SnotelAK_split) |>
+  drop_na()
+write_parquet(SnotelAK_test, here("Data", "SNOTEL", "Alaska", "Modeling", "SnotelAKAnnual_Test.parquet"))
 
 # CONUSClimtime
 # AKClimtime
@@ -1554,3 +1605,16 @@ Totalendtime <- Sys.time()
 Totaltime <- Totalendtime - Totalstarttime
 Totaltime
 ##### End of Script #####
+
+
+poopypants_pyml_test <- rast(here("poopypants.tif"))
+plot(poopypants_pyml_test)
+crs(poopypants_pyml_test, describe = TRUE)
+crs(LC_CONUS_1992, describe = TRUE)
+prev_pred <- rast(here("Outputs", "MapTIFFs", "CONUS", paste0("CONUS_SWEmax", 1993, ".tif")))
+plot(prev_pred, main = "r model preds")
+
+summary(values(poopypants_pyml_test), na.rm = TRUE)
+summary(values(prev_pred))
+
+poopypants_Stack <- c(poopypants_pyml_test, LC_CONUS_1992)

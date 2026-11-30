@@ -3,7 +3,7 @@
 
 ##### Loading packages #####
 library(pacman)
-p_load(here, tidyverse, randomForest, sf, terra, sfext, rsample, caret, parallel, grateful, ModelMetrics, Metrics, mcprogress)
+p_load(here, tidyverse, randomForest, sf, terra, sfext, rsample, caret, parallel, grateful, ModelMetrics, Metrics, mcprogress, arrow, sfarrow)
 # options(mc.cores = parallel::detectCores())
 
 ##### reading in data #####

@@ -123,52 +123,52 @@ RFPredict <- function(year){
   ggsave(here("Outputs", "Plots", "SWEMaxMaps", "PaperFigures", "CONUS", paste0("CONUSmSWE", year, ".png")))
   
   ### Making Alaska predictions
-  # set.seed(802)
-  # # print("Making Predictions for Alaska")
-  # AKRF_PredictionMap <- terra::predict(AKPredictors_rasts, AKRFModel)
-  # ### cropping model because it predicts outside the land parts
-  # AKRF_PredictionMap_cropmask <- crop(AKRF_PredictionMap, AK_AOI, mask = TRUE)
-  # ### ensuring no values below 0
-  # AKRF_PredictionMap_cropmask <- app(AKRF_PredictionMap_cropmask, fun = function(x){x[x < 0] <- 0; return(x)})
-  # ### writing raster out as tif
-  # writeRaster(AKRF_PredictionMap_cropmask, here("Outputs", "MapTIFFs", "Alaska", paste0("AK_SWEmax", year, ".tif")), overwrite = TRUE)
-  # ### converting rasters to dataframe
-  # AKRF_Predictors_df <- as.data.frame(AKPredictors_rasts, xy = TRUE)
-  # fwrite(AKRF_Predictors_df, here("Data", "SHAP", "PredictorCSVs", "Alaska", paste0("AK_SWEmaxPredictors", year, ".csv")))
-  # AKRF_PredictionMap_df <- as.data.frame(AKRF_PredictionMap_cropmask, xy = TRUE)
-  # fwrite(AKRF_PredictionMap_df, here("Data", "SHAP", "PredictionCSVs", "Alaska", paste0("AK_SWEmaxPredictions", year, ".csv")))
-  # AKRF_Predictors_df <- as.data.frame(AKPredictors_rasts, xy = TRUE) |>
-  #   filter(paste0(x, y) %in% paste0(AKRF_PredictionMap_df$x, AKRF_PredictionMap_df$y))
-  # fwrite(AKRF_Predictors_df, here("Data", "SHAP", "PredictorCSVs", "Alaska", paste0("AK_SWEmaxPredictors", year, ".csv")))
-  # 
-  # ### Alaska
-  # # print("making ggplot for Alaska")
-  # AKSWE_plot <- ggplot() +
-  #   theme_bw() +
-  #   geom_spatraster(data = AKRF_PredictionMap_cropmask) +
-  #   scale_fill_whitebox_c(palette = "deep", direction = 1, name = "Peak SWE (mm)") +
-  #   geom_sf(data = AK_AOI, fill = NA, color = "black") +
-  #   ggtitle(label = paste0("Predicted Peak SWE for Water Year ", year)) +
-  #   ggspatial::annotation_scale(location = "br") +
-  #   ggspatial::annotation_north_arrow(location = "tr", height = unit(1.25, "cm"), width = unit(1.25, "cm")) +
-  #   theme(plot.title = element_text(hjust = 0.5), plot.subtitle = element_text(hjust = 0.5))
-  # AKSWE_plot
-  # ### saving ggplot
-  # ggsave(here("Outputs", "Plots", "SWEMaxMaps", "Alaska", "1Km", paste0("AKmSWE", year, "_1km.png")))
-  # 
-  # ### making plot without title so it will be better suited for publication (captions used in publication to describe/title plot)
-  # AKSWE_plot2 <- ggplot() +
-  #   theme_bw() +
-  #   geom_spatraster(data = AKRF_PredictionMap_cropmask) +
-  #   scale_fill_whitebox_c(palette = "deep", direction = 1, name = "Peak SWE (mm)") +
-  #   geom_sf(data = AK_AOI, fill = NA, color = "black") +
-  #   # ggtitle(label = paste0("Predicted Peak SWE for Water Year ", year)) +
-  #   ggspatial::annotation_scale(location = "br") +
-  #   ggspatial::annotation_north_arrow(location = "tr", height = unit(1.25, "cm"), width = unit(1.25, "cm")) +
-  #   theme(plot.title = element_text(hjust = 0.5), plot.subtitle = element_text(hjust = 0.5))
-  # AKSWE_plot2
-  # ### saving ggplot
-  # ggsave(here("Outputs", "Plots", "SWEMaxMaps", "PaperFigures", "Alaska", paste0("AKmSWE", year, "_1km.png")))
+  set.seed(802)
+  # print("Making Predictions for Alaska")
+  AKRF_PredictionMap <- terra::predict(AKPredictors_rasts, AKRFModel)
+  ### cropping model because it predicts outside the land parts
+  AKRF_PredictionMap_cropmask <- crop(AKRF_PredictionMap, AK_AOI, mask = TRUE)
+  ### ensuring no values below 0
+  AKRF_PredictionMap_cropmask <- app(AKRF_PredictionMap_cropmask, fun = function(x){x[x < 0] <- 0; return(x)})
+  ### writing raster out as tif
+  writeRaster(AKRF_PredictionMap_cropmask, here("Outputs", "MapTIFFs", "Alaska", paste0("AK_SWEmax", year, ".tif")), overwrite = TRUE)
+  ### converting rasters to dataframe
+  AKRF_Predictors_df <- as.data.frame(AKPredictors_rasts, xy = TRUE)
+  fwrite(AKRF_Predictors_df, here("Data", "SHAP", "PredictorCSVs", "Alaska", paste0("AK_SWEmaxPredictors", year, ".csv")))
+  AKRF_PredictionMap_df <- as.data.frame(AKRF_PredictionMap_cropmask, xy = TRUE)
+  fwrite(AKRF_PredictionMap_df, here("Data", "SHAP", "PredictionCSVs", "Alaska", paste0("AK_SWEmaxPredictions", year, ".csv")))
+  AKRF_Predictors_df <- as.data.frame(AKPredictors_rasts, xy = TRUE) |>
+    filter(paste0(x, y) %in% paste0(AKRF_PredictionMap_df$x, AKRF_PredictionMap_df$y))
+  fwrite(AKRF_Predictors_df, here("Data", "SHAP", "PredictorCSVs", "Alaska", paste0("AK_SWEmaxPredictors", year, ".csv")))
+  
+  ### Alaska
+  # print("making ggplot for Alaska")
+  AKSWE_plot <- ggplot() +
+    theme_bw() +
+    geom_spatraster(data = AKRF_PredictionMap_cropmask) +
+    scale_fill_whitebox_c(palette = "deep", direction = 1, name = "Peak SWE (mm)") +
+    geom_sf(data = AK_AOI, fill = NA, color = "black") +
+    ggtitle(label = paste0("Predicted Peak SWE for Water Year ", year)) +
+    ggspatial::annotation_scale(location = "br") +
+    ggspatial::annotation_north_arrow(location = "tr", height = unit(1.25, "cm"), width = unit(1.25, "cm")) +
+    theme(plot.title = element_text(hjust = 0.5), plot.subtitle = element_text(hjust = 0.5))
+  AKSWE_plot
+  ### saving ggplot
+  ggsave(here("Outputs", "Plots", "SWEMaxMaps", "Alaska", "1Km", paste0("AKmSWE", year, "_1km.png")))
+  
+  ### making plot without title so it will be better suited for publication (captions used in publication to describe/title plot)
+  AKSWE_plot2 <- ggplot() +
+    theme_bw() +
+    geom_spatraster(data = AKRF_PredictionMap_cropmask) +
+    scale_fill_whitebox_c(palette = "deep", direction = 1, name = "Peak SWE (mm)") +
+    geom_sf(data = AK_AOI, fill = NA, color = "black") +
+    # ggtitle(label = paste0("Predicted Peak SWE for Water Year ", year)) +
+    ggspatial::annotation_scale(location = "br") +
+    ggspatial::annotation_north_arrow(location = "tr", height = unit(1.25, "cm"), width = unit(1.25, "cm")) +
+    theme(plot.title = element_text(hjust = 0.5), plot.subtitle = element_text(hjust = 0.5))
+  AKSWE_plot2
+  ### saving ggplot
+  ggsave(here("Outputs", "Plots", "SWEMaxMaps", "PaperFigures", "Alaska", paste0("AKmSWE", year, "_1km.png")))
 }
 
 ### making predictions on all years using parallel package
